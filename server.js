@@ -252,21 +252,7 @@ app.post('/api/refine', apiLimiter, async (req, res) => {
   await streamGeminiResponse(fullPrompt, res, 0.6);
 });
 
-// ── Serve static frontend ─────────────────────────────────────────────────────
-const distPath = path.join(__dirname, '..', 'Frontend', 'dist');
-const frontendPath = path.join(__dirname, '..', 'Frontend');
 
-if (fs.existsSync(distPath)) {
-  app.use(express.static(distPath));
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(distPath, 'index.html'));
-  });
-} else {
-  app.use(express.static(frontendPath));
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(frontendPath, 'index.html'));
-  });
-}
 
 // ── Error handling middleware ──────────────────────────────────────────────────
 app.use((err, req, res, next) => {
