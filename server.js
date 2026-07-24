@@ -171,11 +171,18 @@ async function streamGeminiResponse(fullPrompt, res, temperature = 0.7) {
   } catch (err) {
     console.error('Gemini API error:', err.message);
 
+    let cleanMsg = err.message || 'An error occurred while streaming content. Please try again.';
+    if (cleanMsg.includes('Quota exceeded') || cleanMsg.includes('429')) {
+      cleanMsg = 'Google Gemini API Quota Exceeded. You have exceeded your free tier limits. Please wait a minute or set a new API key in Render.';
+    } else if (cleanMsg.includes('API key')) {
+      cleanMsg = 'Invalid Google Gemini API key configured on the server. Please check your GEMINI_API_KEY environment variable.';
+    }
+
     if (res.headersSent) {
-      res.write(`data: ${JSON.stringify({ error: 'An error occurred while streaming content. Please try again.' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ error: cleanMsg })}\n\n`);
       res.end();
     } else {
-      res.status(500).json({ error: 'Failed to generate content. Please check your API key.' });
+      res.status(500).json({ error: cleanMsg });
     }
   } finally {
     clearInterval(keepAliveTimer);
