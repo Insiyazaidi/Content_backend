@@ -28,7 +28,31 @@ const defaultModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 // ── Express App ───────────────────────────────────────────────────────────────
 const app = express();
 
-// Security headers (relaxed CSP for inline styles/scripts in our SPA)
+// ── Allowed CORS origins ──────────────────────────────────────────────────────
+// FRONTEND_URL env var: set to your deployed frontend (e.g. https://content-frontend-3ytd.onrender.com)
+const ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+  ...(process.env.FRONTEND_URL_2 ? [process.env.FRONTEND_URL_2] : []),
+];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (curl, Postman, server-to-server)
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error(`CORS: origin '${origin}' not allowed`));
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+};
+
+// Handle preflight OPTIONS for all routes
+app.options('*', cors(corsOptions));
+
+// Security headers
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -37,12 +61,14 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'"],
+      // Allow fetch/XHR to any https origin (needed for cross-origin deployed setup)
+      connectSrc: ["'self'", "https:", "wss:"],
     },
   },
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '10kb' }));
 
 // Rate limiting — 40 requests per minute per IP
@@ -119,11 +145,22 @@ app.get('/api/health', (req, res) => {
 
 // ── Helper for SSE Streaming ──────────────────────────────────────────────────
 async function streamGeminiResponse(fullPrompt, res, temperature = 0.7) {
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  // SSE headers — critical for Render.com and other reverse-proxy platforms
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
+  res.setHeader('X-Accel-Buffering', 'no');   // nginx: disable buffering
+  res.setHeader('Transfer-Encoding', 'chunked');
+  // Render-specific: prevent gateway from closing idle SSE connections
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.flushHeaders();
+
+  // Send a keep-alive comment every 15s to prevent Render's 30s idle timeout
+  const keepAliveTimer = setInterval(() => {
+    if (!res.writableEnded) {
+      res.write(': keep-alive\n\n');
+    }
+  }, 15000);
 
   try {
     const tempVal = typeof temperature === 'number' ? Math.min(Math.max(temperature, 0), 1) : 0.7;
@@ -152,6 +189,8 @@ async function streamGeminiResponse(fullPrompt, res, temperature = 0.7) {
     } else {
       res.status(500).json({ error: 'Failed to generate content. Please check your API key.' });
     }
+  } finally {
+    clearInterval(keepAliveTimer);
   }
 }
 
