@@ -350,18 +350,18 @@ app.post('/api/refine', apiLimiter, async (req, res) => {
 //   res.status(500).json({ error: 'Internal server error.' });
 // });
 
-// // ── Start server ──────────────────────────────────────────────────────────────
-// app.listen(PORT, () => {
-//   console.log(`
-//   ╔══════════════════════════════════════════╗
-//   ║          ✦ InkFlow AI Server ✦          ║
-//   ║──────────────────────────────────────────║
-//   ║  🌐  http://localhost:${PORT}              ║
-//   ║  📡  Gemini API connected                ║
-//   ║  🔒  API key secured server-side         ║
-//   ╚══════════════════════════════════════════╝
-//   `);
-// });
+// ── Start server ──────────────────────────────────────────────────────────────
+app.listen(PORT, () => {
+  console.log(`
+  ╔══════════════════════════════════════════╗
+  ║          ✦ InkFlow AI Server ✦          ║
+  ║──────────────────────────────────────────║
+  ║  🌐  http://localhost:${PORT}              ║
+  ║  📡  Gemini API connected                ║
+  ║  🔒  API key secured server-side         ║
+  ╚══════════════════════════════════════════╝
+  `);
+});
 
 app.use((err, req, res, next) => {
   console.error(err.stack);
