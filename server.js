@@ -28,48 +28,99 @@ const defaultModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 // ── Express App ───────────────────────────────────────────────────────────────
 const app = express();
 
-// ── Allowed CORS origins ──────────────────────────────────────────────────────
-// FRONTEND_URL env var: set to your deployed frontend (e.g. https://content-frontend-3ytd.onrender.com)
+// // ── Allowed CORS origins ──────────────────────────────────────────────────────
+// // FRONTEND_URL env var: set to your deployed frontend (e.g. https://content-frontend-3ytd.onrender.com)
+// const ALLOWED_ORIGINS = [
+//   'http://localhost:5173',
+//   'http://localhost:3000',
+//   ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+//   ...(process.env.FRONTEND_URL_2 ? [process.env.FRONTEND_URL_2] : []),
+// ];
+
+// const corsOptions = {
+//   origin: (origin, callback) => {
+//     // Allow requests with no origin (curl, Postman, server-to-server)
+//     if (!origin) return callback(null, true);
+//     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+//     callback(new Error(`CORS: origin '${origin}' not allowed`));
+//   },
+//   methods: ['GET', 'POST', 'OPTIONS'],
+//   allowedHeaders: ['Content-Type', 'Authorization'],
+//   credentials: true,
+// };
+
+// // Handle preflight OPTIONS for all routes
+// app.options('*', cors(corsOptions));
+
+// // Security headers
+// app.use(helmet({
+//   contentSecurityPolicy: {
+//     directives: {
+//       defaultSrc: ["'self'"],
+//       scriptSrc: ["'self'", "'unsafe-inline'"],
+//       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+//       fontSrc: ["'self'", "https://fonts.gstatic.com"],
+//       imgSrc: ["'self'", "data:", "https:"],
+//       // Allow fetch/XHR to any https origin (needed for cross-origin deployed setup)
+//       connectSrc: ["'self'", "https:", "wss:"],
+//     },
+//   },
+//   crossOriginResourcePolicy: { policy: 'cross-origin' },
+// }));
+
+// app.use(cors(corsOptions));
+// app.use(express.json({ limit: '10kb' }));
+
+// ── CORS Configuration ──────────────────────────────────────────────
+
 const ALLOWED_ORIGINS = [
-  'http://localhost:5173',
-  'http://localhost:3000',
-  ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
-  ...(process.env.FRONTEND_URL_2 ? [process.env.FRONTEND_URL_2] : []),
+  "http://localhost:5173",
+  "http://localhost:3000",
+  "https://content-frontend-3ytd.onrender.com",
 ];
 
+if (process.env.FRONTEND_URL) {
+  ALLOWED_ORIGINS.push(process.env.FRONTEND_URL);
+}
+
+if (process.env.FRONTEND_URL_2) {
+  ALLOWED_ORIGINS.push(process.env.FRONTEND_URL_2);
+}
+
+console.log("✅ Allowed Origins:", ALLOWED_ORIGINS);
+
 const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow requests with no origin (curl, Postman, server-to-server)
-    if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    callback(new Error(`CORS: origin '${origin}' not allowed`));
+  origin(origin, callback) {
+    console.log("Incoming Origin:", origin);
+
+    // Allow Postman, curl, server-side requests
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    if (ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+
+    console.log("❌ Blocked Origin:", origin);
+
+    // Return false instead of throwing an error
+    return callback(null, false);
   },
-  methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+
   credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "Origin",
+    "Accept",
+    "X-Requested-With",
+  ],
 };
 
-// Handle preflight OPTIONS for all routes
-app.options('*', cors(corsOptions));
-
-// Security headers
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "https:"],
-      // Allow fetch/XHR to any https origin (needed for cross-origin deployed setup)
-      connectSrc: ["'self'", "https:", "wss:"],
-    },
-  },
-  crossOriginResourcePolicy: { policy: 'cross-origin' },
-}));
-
 app.use(cors(corsOptions));
-app.use(express.json({ limit: '10kb' }));
+app.options("*", cors(corsOptions));
 
 // Rate limiting — 40 requests per minute per IP
 const apiLimiter = rateLimit({
@@ -293,22 +344,36 @@ app.post('/api/refine', apiLimiter, async (req, res) => {
 
 
 
-// ── Error handling middleware ──────────────────────────────────────────────────
+// // ── Error handling middleware ──────────────────────────────────────────────────
+// app.use((err, req, res, next) => {
+//   console.error('Unhandled error:', err);
+//   res.status(500).json({ error: 'Internal server error.' });
+// });
+
+// // ── Start server ──────────────────────────────────────────────────────────────
+// app.listen(PORT, () => {
+//   console.log(`
+//   ╔══════════════════════════════════════════╗
+//   ║          ✦ InkFlow AI Server ✦          ║
+//   ║──────────────────────────────────────────║
+//   ║  🌐  http://localhost:${PORT}              ║
+//   ║  📡  Gemini API connected                ║
+//   ║  🔒  API key secured server-side         ║
+//   ╚══════════════════════════════════════════╝
+//   `);
+// });
+
 app.use((err, req, res, next) => {
-  console.error('Unhandled error:', err);
-  res.status(500).json({ error: 'Internal server error.' });
-});
+  console.error(err.stack);
 
-// ── Start server ──────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`
-  ╔══════════════════════════════════════════╗
-  ║          ✦ InkFlow AI Server ✦          ║
-  ║──────────────────────────────────────────║
-  ║  🌐  http://localhost:${PORT}              ║
-  ║  📡  Gemini API connected                ║
-  ║  🔒  API key secured server-side         ║
-  ╚══════════════════════════════════════════╝
-  `);
-});
+  if (err.message && err.message.includes("CORS")) {
+    return res.status(403).json({
+      error: "CORS Error",
+      message: err.message,
+    });
+  }
 
+  res.status(500).json({
+    error: "Internal Server Error",
+  });
+});
